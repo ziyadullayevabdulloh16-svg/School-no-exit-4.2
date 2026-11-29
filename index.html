@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Life City 3D — Simulyator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #87CEEB;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* HUD - Yuqori panel */
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .stats-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            color: #fff;
+            padding: 12px 18px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-width: 180px;
+        }
+        .game-title {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #38bdf8;
+            text-transform: uppercase;
+        }
+        .stat-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .money {
+            color: #4ade80;
+            font-size: 16px;
+        }
+        .bar-container {
+            width: 90px;
+            height: 8px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-left: 8px;
+        }
+        .bar-fill {
+            height: 100%;
+            background: #facc15;
+            transition: width 0.2s ease;
+        }
+
+        /* Bildirishnoma / Xabar */
+        #notification {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(16, 185, 129, 0.95);
+            color: white;
+            padding: 10px 22px;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 14px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.3s;
+            pointer-events: none;
+            z-index: 20;
+            text-align: center;
+        }
+        #notification.show {
+            opacity: 1;
+            transform: translate(-50%, 5px);
+        }
+
+        /* Harakat tugmasi (Zona ichiga kirganda chiqadi) */
+        #action-prompt {
+            position: absolute;
+            bottom: 110px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            border: 2px solid #93c5fd;
+            padding: 12px 24px;
+            border-radius: 50px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.45);
+            display: none;
+            z-index: 15;
+            pointer-events: auto;
+            transition: transform 0.15s;
+        }
+        #action-prompt:active {
+            transform: translateX(-50%) scale(0.95);
+        }
+
+        /* Kompyuter uchun qo'llanma */
+        .controls-hint {
+            background: rgba(15, 23, 42, 0.75);
+            color: #cbd5e1;
+            padding: 10px 14px;
+            border-radius: 12px;
+            font-size: 12px;
+            line-height: 1.5;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Mobil boshqaruv (Virtual Joystik) */
+        #joystick-zone {
+            position: absolute;
+            bottom: 25px;
+            left: 25px;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.18);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            z-index: 15;
+            touch-action: none;
+            display: none;
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 35px;
+            left: 35px;
+            width: 46px;
+            height: 46px;
+            background: rgba(255, 255, 255, 0.85);
+            border-radius: 50%;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            pointer-events: none;
+        }
+
+        /* Kamera burish uchun o'ng tomon (Mobil) */
+        #camera-touch-zone {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 50%;
+            height: 100%;
+            z-index: 5;
+            touch-action: none;
+            display: none;
+        }
+
+        @media (max-width: 900px), (pointer: coarse) {
+            #joystick-zone, #camera-touch-zone {
+                display: block;
+            }
+            .controls-hint {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div class="stats-panel">
+            <div class="game-title">🏙️ Life City 3D</div>
+            <div class="stat-row">
+                <span>💰 Balans:</span>
+                <span class="money" id="money-val">$100</span>
+            </div>
+            <div class="stat-row">
+                <span>⚡ Energiya:</span>
+                <div class="bar-container">
+                    <div class="bar-fill" id="energy-bar" style="width: 100%;"></div>
+                </div>
+            </div>
+            <div class="stat-row">
+                <span>🏢 Bizneslar:</span>
+                <span id="biz-val">0 / 3</span>
+            </div>
+        </div>
+
+        <div class="controls-hint">
+            <b>Boshqaruv (PC):</b><br>
+            W, A, S, D / Strelkalar — Yurish<br>
+            Sichqonchani bosib surish — Kamera<br>
+            E yoki Tugma — Harakat qilish
+        </div>
+    </div>
+
+    <div id="notification">+ $50 daromad olindi!</div>
+    <button id="action-prompt">Harakat qilish</button>
+
+    <!-- Mobil boshqaruv elementlari -->
+    <div id="joystick-zone">
+        <div id="joystick-knob"></div>
+    </div>
+    <div id="camera-touch-zone"></div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // --- O'YIN HOLATI (STATE) ---
+        const state = {
+            money: 100,
+            energy: 100,
+            businesses: 0,
+            activeZone: null
+        };
+
+        const moneyEl = document.getElementById('money-val');
+        const energyBar = document.getElementById('energy-bar');
+        const bizEl = document.getElementById('biz-val');
+        const actionBtn = document.getElementById('action-prompt');
+        const notifEl = document.getElementById('notification');
+
+        function showNotification(text, color = 'rgba(16, 185, 129, 0.95)') {
+            notifEl.textContent = text;
+            notifEl.style.background = color;
+            notifEl.classList.add('show');
+            clearTimeout(notifEl.timer);
+            notifEl.timer = setTimeout(() => {
+                notifEl.classList.remove('show');
+            }, 2200);
+        }
+
+        function updateHUD() {
+            moneyEl.textContent = '$' + state.money;
+            energyBar.style.width = Math.max(0, Math.min(100, state.energy)) + '%';
+            energyBar.style.background = state.energy > 30 ? '#facc15' : '#ef4444';
+            bizEl.textContent = state.businesses + ' / 3';
+        }
+
+        // --- THREE.JS SAHNA SOZLAMALARI ---
+        const canvas = document.getElementById('game-canvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0x87CEEB, 35, 110);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Mobil optimizatsiya
+
+        // Yorug'lik (Low-Poly yengil yoritish)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.85);
+        dirLight.position.set(30, 50, 20);
+        scene.add(dirLight);
+
+        // --- SHAHAR MUHITI (YER VA YO'LLAR) ---
+        const groundGeo = new THREE.PlaneGeometry(140, 140);
+        const groundMat = new THREE.MeshLambertMaterial({ color: 0x4ade80 }); // Yashil maysazor
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        // Asfalt yo'llar
+        const roadMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+        const road1 = new THREE.Mesh(new THREE.PlaneGeometry(14, 140), roadMat);
+        road1.rotation.x = -Math.PI / 2;
+        road1.position.y = 0.02;
+        scene.add(road1);
+
+        const road2 = new THREE.Mesh(new THREE.PlaneGeometry(140, 14), roadMat);
+        road2.rotation.x = -Math.PI / 2;
+        road2.position.y = 0.02;
+        scene.add(road2);
+
+        // Yo'l chiziqlari
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        for (let i = -60; i <= 60; i += 8) {
+            const line1 = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 3.5), lineMat);
+            line1.rotation.x = -Math.PI / 2;
+            line1.position.set(0, 0.04, i);
+            scene.add(line1);
+
+            const line2 = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 0.4), lineMat);
+            line2.rotation.x = -Math.PI / 2;
+            line2.position.set(i, 0.04, 0);
+            scene.add(line2);
+        }
+
+        // --- BINOLAR VA INTERAKTIV ZONALAR ---
+        const zones = [];
+        const colliders = [];
+
+        function createBuilding(x, z, w, h, d, color) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mat = new THREE.MeshLambertMaterial({ color });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, h / 2, z);
+            scene.add(mesh);
+
+            // Tom qismi
+            const roof = new THREE.Mesh(
+                new THREE.BoxGeometry(w + 0.4, 0.4, d + 0.4),
+                new THREE.MeshLambertMaterial({ color: 0x1e293b })
+            );
+            roof.position.set(x, h + 0.2, z);
+            scene.add(roof);
+
+            colliders.push({ minX: x - w/2 - 0.6, maxX: x + w/2 + 0.6, minZ: z - d/2 - 0.6, maxZ: z + d/2 + 0.6 });
+            return mesh;
+        }
+
+        function createInteractiveZone(id, x, z, color, label, onInteract) {
+            const ringGeo = new THREE.RingGeometry(1.6, 2.2, 32);
+            const ringMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set(x, 0.06, z);
+            scene.add(ring);
+
+            // Yuqorida aylanuvchi belgi
+            const marker = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.5),
+                new THREE.MeshLambertMaterial({ color })
+            );
+            marker.position.set(x, 1.8, z);
+            scene.add(marker);
+
+            zones.push({ id, x, z, radius: 2.5, label, onInteract, marker, ring });
+        }
+
+        // 1. Ofis / Ishxona (Pul ishlash)
+        createBuilding(-16, -16, 10, 12, 10, 0x3b82f6);
+        createInteractiveZone('work', -10, -12, 0x2563eb, '💼 Ishlash (+$40, -15 Energiya)', () => {
+            if (state.energy < 15) {
+                showNotification('⚡ Energiya yetarli emas! Kafega boring.', 'rgba(239, 68, 68, 0.95)');
+                return;
+            }
+            state.energy -= 15;
+            state.money += 40;
+            updateHUD();
+            showNotification('💼 Ish bajarildi: +$40 daromad!');
+        });
+
+        // 2. Kafe (Energiya tiklash)
+        createBuilding(16, -16, 10, 7, 10, 0xf97316);
+        createInteractiveZone('cafe', 10, -12, 0xf59e0b, '☕ Kofe ichish (-$15, +50 Energiya)', () => {
+            if (state.money < 15) {
+                showNotification('💰 Mablag' yetarli emas!', 'rgba(239, 68, 68, 0.95)');
+                return;
+            }
+            if (state.energy >= 100) {
+                showNotification('⚡ Energiyangiz allaqachon to'la!', 'rgba(59, 130, 246, 0.95)');
+                return;
+            }
+            state.money -= 15;
+            state.energy = Math.min(100, state.energy + 50);
+            updateHUD();
+            showNotification('☕ Tetiklashdingiz: +50 Energiya!');
+        });
+
+        // 3. Biznes sotib olish (Passiv daromad)
+        createBuilding(-16, 18, 12, 9, 12, 0x10b981);
+        const bizZone = createInteractiveZone('buy_biz', -10, 12, 0x10b981, '🏢 Do'kon sotib olish ($200)', () => {
+            if (state.businesses >= 3) {
+                showNotification('🏆 Barcha bizneslar sotib olingan!', 'rgba(139, 92, 246, 0.95)');
+                return;
+            }
+            const cost = 200 + state.businesses * 150;
+            if (state.money < cost) {
+                showNotification(`💰 Kerakli summa: $${cost}`, 'rgba(239, 68, 68, 0.95)');
+                return;
+            }
+            state.money -= cost;
+            state.businesses += 1;
+            updateHUD();
+            const nextCost = 200 + state.businesses * 150;
+            state.activeZone.label = state.businesses < 3
+                ? `🏢 Yangi filial ochish ($${nextCost})`
+                : '🏆 Barcha bizneslar sizniki!';
+            actionBtn.textContent = state.activeZone.label;
+            showNotification(`🎉 Tabriklaymiz! Biznes #${state.businesses} ochildi! Har 5 soniyada daromad keladi.`);
+        });
+
+        // Dekorativ binolar va daraxtlar
+        createBuilding(18, 18, 11, 15, 11, 0x8b5cf6);
+        createBuilding(-35, 0, 10, 18, 14, 0x64748b);
+        createBuilding(35, -5, 12, 14, 12, 0xec4899);
+
+        function createTree(x, z) {
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.3, 0.4, 2, 6),
+                new THREE.MeshLambertMaterial({ color: 0x78350f })
+            );
+            trunk.position.set(x, 1, z);
+            scene.add(trunk);
+
+            const leaves = new THREE.Mesh(
+                new THREE.ConeGeometry(1.6, 3.5, 7),
+                new THREE.MeshLambertMaterial({ color: 0x15803d })
+            );
+            leaves.position.set(x, 3.2, z);
+            scene.add(leaves);
+        }
+        [[-8, 25], [8, 25], [26, -8], [-26, 8], [25, 8], [-25, -26]].forEach(p => createTree(p[0], p[1]));
+
+        // Passiv biznes daromadi (har 5 soniyada)
+        setInterval(() => {
+            if (state.businesses > 0) {
+                const income = state.businesses * 25;
+                state.money += income;
+                updateHUD();
+                showNotification(`📈 Bizneslardan passiv daromad: +$${income}`);
+            }
+        }, 5000);
+
+        // --- QAHRAMON (PLAYER) ---
+        const player = new THREE.Group();
+        const bodyMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 1.2, 0.5),
+            new THREE.MeshLambertMaterial({ color: 0xef4444 })
+        );
+        bodyMesh.position.y = 1.0;
+        player.add(bodyMesh);
+
+        const headMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.65, 0.65, 0.65),
+            new THREE.MeshLambertMaterial({ color: 0xfde68a })
+        );
+        headMesh.position.y = 2.0;
+        player.add(headMesh);
+
+        const legMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.6, 0.4), legMat);
+        leftLeg.position.set(-0.22, 0.3, 0);
+        player.add(leftLeg);
+
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.6, 0.4), legMat);
+        rightLeg.position.set(0.22, 0.3, 0);
+        player.add(rightLeg);
+
+        scene.add(player);
+
+        // --- BOSHQARUV TIZIMI (KLAVIATURA + MOBIL JOYSTIK + KAMERA) ---
+        const keys = {};
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if (e.code === 'KeyE' && state.activeZone) {
+                state.activeZone.onInteract();
+            }
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        actionBtn.addEventListener('click', () => {
+            if (state.activeZone) state.activeZone.onInteract();
+        });
+
+        // Kamera burchaklari
+        let cameraAngle = 0;
+        let isDraggingCamera = false;
+        let lastMouseX = 0;
+
+        // Sichqoncha bilan kamerani aylantirish
+        canvas.addEventListener('mousedown', e => {
+            isDraggingCamera = true;
+            lastMouseX = e.clientX;
+        });
+        window.addEventListener('mouseup', () => isDraggingCamera = false);
+        window.addEventListener('mousemove', e => {
+            if (!isDraggingCamera) return;
+            const dx = e.clientX - lastMouseX;
+            cameraAngle -= dx * 0.007;
+            lastMouseX = e.clientX;
+        });
+
+        // Mobil kamera barmoq bilan aylantirish
+        const camTouchZone = document.getElementById('camera-touch-zone');
+        let camTouchId = null;
+        let lastTouchX = 0;
+
+        camTouchZone.addEventListener('touchstart', e => {
+            const touch = e.changedTouches[0];
+            camTouchId = touch.identifier;
+            lastTouchX = touch.clientX;
+        });
+        camTouchZone.addEventListener('touchmove', e => {
+            for (let t of e.changedTouches) {
+                if (t.identifier === camTouchId) {
+                    const dx = t.clientX - lastTouchX;
+                    cameraAngle -= dx * 0.009;
+                    lastTouchX = t.clientX;
+                }
+            }
+        });
+        camTouchZone.addEventListener('touchend', e => {
+            for (let t of e.changedTouches) {
+                if (t.identifier === camTouchId) camTouchId = null;
+            }
+        });
+
+        // Virtual Joystik (Mobil)
+        const joyZone = document.getElementById('joystick-zone');
+        const joyKnob = document.getElementById('joystick-knob');
+        let joyVector = { x: 0, y: 0 };
+        let joyTouchId = null;
+
+        joyZone.addEventListener('touchstart', e => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            joyTouchId = touch.identifier;
+            updateJoystick(touch);
+        });
+        joyZone.addEventListener('touchmove', e => {
+            e.preventDefault();
+            for (let t of e.changedTouches) {
+                if (t.identifier === joyTouchId) updateJoystick(t);
+            }
+        });
+        const resetJoystick = (e) => {
+            for (let t of e.changedTouches) {
+                if (t.identifier === joyTouchId) {
+                    joyTouchId = null;
+                    joyVector = { x: 0, y: 0 };
+                    joyKnob.style.transform = `translate(0px, 0px)`;
+                }
+            }
+        };
+        joyZone.addEventListener('touchend', resetJoystick);
+        joyZone.addEventListener('touchcancel', resetJoystick);
+
+        function updateJoystick(touch) {
+            const rect = joyZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            let dx = touch.clientX - centerX;
+            let dy = touch.clientY - centerY;
+            const maxDist = 38;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxDist) {
+                dx = (dx / dist) * maxDist;
+                dy = (dy / dist) * maxDist;
+            }
+            joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joyVector.x = dx / maxDist;
+            joyVector.y = dy / maxDist;
+        }
+
+        // --- O'YIN TSIKLI (GAME LOOP) ---
+        const clock = new THREE.Clock();
+
+        function checkCollision(nx, nz) {
+            if (Math.abs(nx) > 65 || Math.abs(nz) > 65) return true;
+            for (let c of colliders) {
+                if (nx > c.minX && nx < c.maxX && nz > c.minZ && nz < c.maxZ) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const time = clock.getElapsedTime();
+
+            // Harakat yo'nalishini hisoblash
+            let moveForward = 0;
+            let moveRight = 0;
+
+            if (keys['KeyW'] || keys['ArrowUp']) moveForward += 1;
+            if (keys['KeyS'] || keys['ArrowDown']) moveForward -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+
+            if (joyVector.x !== 0 || joyVector.y !== 0) {
+                moveRight = joyVector.x;
+                moveForward = -joyVector.y;
+            }
+
+            const speed = 11 * dt;
+            if (moveForward !== 0 || moveRight !== 0) {
+                const forwardX = -Math.sin(cameraAngle);
+                const forwardZ = -Math.cos(cameraAngle);
+                const rightX = Math.cos(cameraAngle);
+                const rightZ = -Math.sin(cameraAngle);
+
+                let vx = (forwardX * moveForward + rightX * moveRight);
+                let vz = (forwardZ * moveForward + rightZ * moveRight);
+                const len = Math.hypot(vx, vz);
+                if (len > 1) { vx /= len; vz /= len; }
+
+                const nextX = player.position.x + vx * speed;
+                const nextZ = player.position.z + vz * speed;
+
+                if (!checkCollision(nextX, player.position.z)) player.position.x = nextX;
+                if (!checkCollision(player.position.x, nextZ)) player.position.z = nextZ;
+
+                // Qahramonni yurish yo'nalishiga burish
+                player.rotation.y = Math.atan2(vx, vz);
+
+                // Oyoq animatsiyasi
+                leftLeg.rotation.x = Math.sin(time * 12) * 0.5;
+                rightLeg.rotation.x = -Math.sin(time * 12) * 0.5;
+            } else {
+                leftLeg.rotation.x = 0;
+                rightLeg.rotation.x = 0;
+            }
+
+            // Zonalar animatsiyasi va tekshiruvi
+            let foundZone = null;
+            for (let z of zones) {
+                z.marker.rotation.y += 2 * dt;
+                z.marker.position.y = 1.8 + Math.sin(time * 3) * 0.25;
+
+                const dist = Math.hypot(player.position.x - z.x, player.position.z - z.z);
+                if (dist < z.radius) {
+                    foundZone = z;
+                }
+            }
+
+            if (foundZone !== state.activeZone) {
+                state.activeZone = foundZone;
+                if (foundZone) {
+                    actionBtn.textContent = foundZone.label;
+                    actionBtn.style.display = 'block';
+                } else {
+                    actionBtn.style.display = 'none';
+                }
+            }
+
+            // 3-shaxs kamerasi (Third-person follow camera)
+            const camDist = 11;
+            const camHeight = 6.5;
+            const targetCamX = player.position.x + Math.sin(cameraAngle) * camDist;
+            const targetCamZ = player.position.z + Math.cos(cameraAngle) * camDist;
+
+            camera.position.x += (targetCamX - camera.position.x) * 0.12;
+            camera.position.z += (targetCamZ - camera.position.z) * 0.12;
+            camera.position.y = player.position.y + camHeight;
+            camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+
+            renderer.render(scene, camera);
+        }
+
+        // Ekran o'lchami o'zgarganda moslashtirish
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        updateHUD();
+        animate();
+    </script>
+</body>
+</html>
